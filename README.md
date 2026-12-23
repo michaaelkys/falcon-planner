@@ -1,38 +1,26 @@
-# Falcon Planner
+# The Falcon Planner
 
-A planner for Adamson University students, built for irregular students who need to work out which subjects they can take next semester.
+Class schedule, next-semester planner and prerequisite checker for Adamson University students of any program.
 
-## What it does
+Copy tables from the student portal, paste them in, and get your own planner. Everything stays in your browser (localStorage). Nothing is uploaded.
 
-- **Class schedule.** Paste the Enrolled Subjects table from the student portal to get a weekly timetable, a "now / next class" panel, and warnings when two classes overlap.
-- **Next semester planner.** Build up to three plans (A, B, C) from your curriculum. Subjects whose prerequisites you haven't passed are locked. Each plan tracks units against the 24-unit limit and checks class times for overlaps.
-- **Curriculum and prerequisites.** Paste your curriculum, tick off what you've passed, and see your progress by year. The prerequisite checker shows the full chain behind any subject and what it unlocks.
-- **Professional tracks.** Pick Track 1, 2 or 3 and the IT Professional Track slots count only your track's lecture and lab.
-- **Backups.** Everything is saved in your browser. Back it up to a file and restore it on another device.
+## Use it
+
+1. **Import your curriculum** (Curriculum tab). Paste the whole table, including headings like "First Year, 1st Semester".
+2. **Import your schedule** (Schedule tab). Paste the Enrolled Subjects table.
+3. **Mark what you have passed** (Curriculum tab). Tick subjects, mark a whole term, or paste codes.
+4. **Plan next semester** (Planner tab). Three saved plans (A, B, C), prerequisite checks, overlap warnings and a unit limit you can change.
+
+Electives: when a curriculum slot lists elective options, pick yours from the dropdown on that slot. Lecture and lab with the same code count together.
 
 ## Run it
 
-No install or build step. Open `index.html` in a browser, or serve the folder:
-
-```
-npx serve .
-```
-
-## Deploy
-
-It's a static site, so any static host works:
-
-- **Vercel:** import the GitHub repo, keep the default settings, deploy.
-- **GitHub Pages:** Settings → Pages → Deploy from branch → `main`, folder `/ (root)`.
+Static site, no build step. Open `index.html`, or serve the folder with any static server.
 
 ## Files
 
-| File | What's in it |
-| --- | --- |
-| `index.html` | Page structure |
-| `styles.css` | All styles, light and dark themes |
-| `app.js` | Parsing, prerequisite engine, planner, rendering |
-| `data.js` | Sample BSIT 2026 curriculum and schedule |
-| `assets/` | Adamson logos and favicon |
+- `index.html`, `styles.css`, `app.js`: the app
+- `data.js`: optional BSIT sample data ("Try the sample")
+- `assets/`: Adamson wordmark, seal and icons
 
-Data stays in the browser's local storage. Nothing is sent to a server.
+Back up your data from the Back up and restore button; browser data does not follow you to another device.

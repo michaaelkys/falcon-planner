@@ -3,31 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Falcon Planner</title>
-<meta name="description" content="Class schedule, next-semester planner and prerequisite checker for Adamson University students.">
+<title>The Falcon Planner</title>
+<meta name="description" content="Class schedule, next-semester planner and prerequisite checker for Adamson University students of any program.">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500&family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div class="app">
-  <header class="rail">
-    <div class="brand">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="#schedule" onclick="go('schedule');return false" aria-label="The Falcon Planner, home">
       <img class="wm" src="assets/adamson-wordmark-white.webp" alt="Adamson University" width="440" height="95"><img class="seal" src="assets/adamson-seal-white.webp" alt="Adamson University" width="112" height="112">
-      <p class="bt">Falcon Planner</p>
-    </div>
+      <span class="bt">The Falcon Planner</span>
+    </a>
     <nav class="nv" id="nv" aria-label="Sections"></nav>
-    <div class="rs" id="rs"></div>
-    <div class="rf">
+    <div class="tr">
       <button class="rbtn" id="th" onclick="toggleTheme()"></button>
       <button class="rbtn" id="bkb" onclick="backup()" aria-label="Back up and restore"></button>
     </div>
-  </header>
-  <main id="main" tabindex="-1" aria-busy="true"><div class="sk"></div><div class="sk tall"></div></main>
-</div>
+  </div>
+</header>
+<main id="main" tabindex="-1" aria-busy="true"><div class="sk"></div><div class="sk tall"></div></main>
 <dialog id="dlg" aria-labelledby="dt"><div class="dc" id="dc"></div></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 
