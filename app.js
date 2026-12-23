@@ -14,7 +14,7 @@ const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>
 let S,tab,view=innerWidth<720?'list':'grid',filter='',pf='avail',sf='all',cq='',openY=null,opener=null,undoSnap=null,DLC=null,tgt=null,cmp=false,BL=[],FM=new Map(),bkData=null,selD=null,cmo=0;
 
 /* ---------- text ---------- */
-const SMALL=new Set(['and','of','the','in','for','to','with','by','as','a','an','at','on']),UP=new Set(['IT','PC','3D','QA','II','III','IV','V','VI','VII','VIII','NSTP','ICT','HRM','PE','CS','MIS']);
+const SMALL=new Set(['and','of','the','in','for','to','with','by','as','a','an','at','on']),UP=new Set(['IT','PC','3D','QA','II','III','IV','V','VI','VII','VIII','NSTP','ICT','HRM','PE','CS','MIS','CMT1','CMT2','CWTS','ROTC','LTS','OJT']);
 function cap(s){return String(s||'').toLowerCase().split(/(\s+)/).map((w,i)=>{if(!w.trim())return w;const W=w.toUpperCase();if(UP.has(W.replace(/[^A-Z0-9]/g,'')))return W;if(i>0&&SMALL.has(w))return w;return w.replace(/(^|[:(/.&-])([a-z])/g,(m,a,b)=>a+b.toUpperCase())}).join('')}
 const fmt=h=>{const H=Math.floor(h),m=Math.round((h-H)*60);return`${(H+11)%12+1}:${String(m).padStart(2,'0')}${H<12?'am':'pm'}`};
 const dur=m=>m<60?`${m} min`:`${Math.floor(m/60)} h${m%60?` ${m%60} min`:''}`;
@@ -24,17 +24,100 @@ const plural=(n,w)=>`${n} ${w}${n==1?'':'s'}`;
 function tm(s){const m=/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?/i.exec(s||'');if(!m)return NaN;let h=+m[1],n=+(m[2]||0),p=(m[3]||'').toUpperCase();if(p=='PM'&&h<12)h+=12;if(p=='AM'&&h==12)h=0;if(!p&&h<7)h+=12;return h+n/60}
 function parseTime(s){const p=(s||'').split(/\s*[-–]\s*|\s+to\s+/i);return[tm(p[0]),tm(p[1])]}
 function parseDays(s){return String(s||'').toUpperCase().replace(/MON/g,'M').replace(/TUE/g,'T').replace(/WED/g,'W').replace(/THU/g,'TH').replace(/FRI/g,'F').replace(/SAT/g,'S').match(/TH|M|T|W|F|S/g)||[]}
-function parseCur(t){const rows=[],bad=[],seen=new Set(),tt={},meta={};let yr=1,sem=1,last='';
-  t.split(/\r?\n/).forEach((raw,n)=>{const l=raw.trim();if(!l)return;let m;
-    if(m=/^(first|second|third|fourth|fifth|sixth)\s+year,?\s*(.*)$/i.exec(l)){yr=['first','second','third','fourth','fifth','sixth'].indexOf(m[1].toLowerCase())+1;sem=/summer|mid/i.test(m[2])?3:/2nd|second/i.test(m[2])?2:1;return}
-    if(/^total units/i.test(l)){const k=/(\d+(?:\.\d+)?)/.exec(l);if(k)tt[yr+'-'+sem]=+k[1];return}
-    if(/^curriculum year/i.test(l)){const k=/(\d{4})/.exec(l);if(k)meta.cy=k[1];return}
-    if(/^(b\.?\s?s\.?\s|b\.?\s?a\.?\s|a\.?\s?b\.?\s|bachelor|associate|doctor)/i.test(l)){meta.prog=l;return}
-    if(/^(subj no|electives)/i.test(l))return;
-    let r;if(m=/^(\d+)\s+([A-Z]{2,}[\s-]?\d+[A-Z]?)\s+(.+?)\s+(\d{1,2}(?:\.\d{1,2})?)(?:\s+(\d{4,}(?:[,\s]+\d{4,})*))?$/i.exec(l))r={id:m[1],code:m[2].toUpperCase().replace(/[\s-]/g,''),name:m[3].trim(),units:+m[4],pre:(m[5]||'').split(/\D+/).filter(Boolean),el:0};
-    else if(m=/^(\d{3,})\s*([A-Z]{2,}\d{2,}[A-Z]?)\s*(.*)$/i.exec(l)){const c=m[2].toUpperCase();r={id:m[1],code:c,name:m[3].trim()||c,units:/L$/.test(c)?1:/\bLEC$/i.test(m[3])?2:3,pre:[],el:1,slot:last}}
-    if(!r)return bad.push({n:n+1,t:l});if(seen.has(r.id))return;seen.add(r.id);r.yr=yr;r.sem=sem;if(!r.el)last=r.id;rows.push(r)});
-  return{rows,bad,tt,meta}}
+const YR_MAP={first:1,'1st':1,second:2,'2nd':2,third:3,'3rd':3,fourth:4,'4th':4,fifth:5,'5th':5,sixth:6,'6th':6};
+const CODE_TOK=/^[A-Z]{2,}[\s-]?\d+[A-Z]{0,3}$/i,UNIT_TOK=/^\d{1,2}(?:\.\d{1,2})?$/;
+const ORD_WORD=/\b(?:service|srvce|srvc|serv|training|basic|part|level|track|elective|elec|module|cwts|rotc|lts|nstp|cmt|english|filipino|spanish|nihongo|japanese|korean|french|mandarin|chinese|german|math|accounting|programming|networking|design|seminar|practicum|project|course)$/i;
+function parseCur(t){
+  const rows=[],bad=[],seen=new Set(),tt={},meta={},hasTabs=/\t/.test(t||'');
+  const txt=String(t||'').replace(/\r\n?/g,'\n').replace(/\u00A0/g,' ')
+    .replace(/(Curriculum[ \t]+Year[ \t]*:(?:[ \t]*\d{4})?)/gi,'\n$1\n')
+    .replace(/(Total[ \t]+Units[ \t]*:(?:[ \t]*\d+(?:\.\d+)?)?)/gi,'\n$1\n')
+    .replace(/((?:First|Second|Third|Fourth|Fifth|Sixth|1st|2nd|3rd|4th|5th|6th)[ \t]+Year[ \t]*[,–-]?[ \t]*(?:1st|2nd|3rd|First|Second|Third|Summer|Mid[ \t-]*year|Short)(?:[ \t]*(?:Semester|Sem\.?|Term))?)/gi,'\n$1\n')
+    .replace(/(Year[ \t]+[1-6][ \t]*[,–-]?[ \t]*(?:1st|2nd|3rd|First|Second|Third|Summer|Mid[ \t-]*year|Short)(?:[ \t]*(?:Semester|Sem\.?|Term))?)/gi,'\n$1\n')
+    .replace(/(^|[^A-Za-z])(Subj\.?[ \t]*No\.?\b)/gi,'$1\n$2')
+    .replace(/(Electives[ \t]*:)/gi,'\n$1\n');
+  let yr=1,sem=1,last='',lastRow=null,lastEl=null,inEl=false,elCnt=0,wantTot=false,pend=null;
+  const normCode=c=>c.toUpperCase().replace(/[\s-]/g,'');
+  const elUnits=(c,nm)=>/(?:\d[A-Z]?L$|\bLAB$)/i.test(c+' '+nm)?1:/\bLEC$/i.test(nm)?2:(lastRow&&lastRow.units?lastRow.units:3);
+  const parsePre=s=>(s||'').match(/\d{4,}/g)||[];
+  const REG_RE=/^(\d{3,})\s+([A-Z]{2,}[\s-]?\d+[A-Z]{0,3})\s+(.+?)\s+(\d{1,2}(?:\.\d{1,2})?)(?:\s+(\d{4,}(?:[,\s]+\d{4,})*,?))?$/i;
+  const parseRegTab=raw=>{
+    if(!raw.includes('\t'))return null;
+    const rawC=raw.split('\t').map(x=>x.trim()),idx=[];
+    rawC.forEach((x,i)=>{if(x)idx.push(i)});
+    if(idx.length<4)return null;
+    const id=rawC[idx[0]],code=rawC[idx[1]],name=rawC[idx[2]],u=rawC[idx[3]];
+    if(!/^\d{3,}$/.test(id)||!CODE_TOK.test(code)||!UNIT_TOK.test(u))return null;
+    const pre=idx.length>=5?parsePre(rawC[idx[4]]):[];
+    return{id,code:normCode(code),name,units:+u,pre,el:0};
+  };
+  const parseElTab=raw=>{
+    if(!raw.includes('\t'))return null;
+    const cs=raw.split('\t').map(x=>x.trim()).filter(Boolean);
+    if(cs.length!==3||!/^\d{3,}$/.test(cs[0])||!CODE_TOK.test(cs[1]))return null;
+    const c=normCode(cs[1]),nm=cs[2]||c;
+    return{id:cs[0],code:c,name:nm,units:elUnits(c,nm),pre:[],el:1,slot:last};
+  };
+  const parseElSp=l=>{
+    let m=/^(\d{3,})\s+([A-Z]{2,}[\s-]?\d+[A-Z]{0,3})\s+(.+)$/i.exec(l);
+    if(!m)m=/^(\d{3,})([A-Z]{2,}\d+[A-Z]{0,2})\s+(.+)$/i.exec(l);
+    if(!m)m=/^(\d{3,})\s*([A-Z]{2,}\d{2,}(?:[A-Z](?=\s|$)|L?))\s*(.*)$/i.exec(l);
+    if(!m)return null;
+    const c=normCode(m[2]),nm=(m[3]||'').trim()||c;
+    return{id:m[1],code:c,name:nm,units:elUnits(c,nm),pre:[],el:1,slot:last};
+  };
+  const flushPend=()=>{if(pend){bad.push({n:pend.n,t:pend.t});pend=null}};
+  const addRow=r=>{
+    if(seen.has(r.id))return;
+    seen.add(r.id);r.yr=yr;r.sem=sem;rows.push(r);
+    if(r.el){lastEl=r;elCnt++}else{last=r.id;lastRow=r;lastEl=null;inEl=false;elCnt=0}
+  };
+  txt.split('\n').forEach((raw,n)=>{
+    const l=raw.trim();if(!l)return;let m;
+    if(wantTot&&UNIT_TOK.test(l)){tt[yr+'-'+sem]=+l;wantTot=false;return}
+    wantTot=false;
+    if((m=/^(first|second|third|fourth|fifth|sixth|1st|2nd|3rd|4th|5th|6th)\s+year\s*[,–-]?\s*(.*)$/i.exec(l))||(m=/^year\s+([1-6])\s*[,–-]?\s*(.*)$/i.exec(l))){
+      flushPend();yr=YR_MAP[m[1].toLowerCase()]||+m[1];sem=/summer|mid|short|3rd|third/i.test(m[2])?3:/2nd|second/i.test(m[2])?2:1;last='';lastRow=null;lastEl=null;inEl=false;elCnt=0;return;
+    }
+    if(/^total\s+units\b/i.test(l)){
+      flushPend();const k=/(\d+(?:\.\d+)?)/.exec(l);if(k)tt[yr+'-'+sem]=+k[1];else wantTot=true;lastRow=null;lastEl=null;inEl=false;elCnt=0;return;
+    }
+    if(/^curriculum\s+year\b/i.test(l)){flushPend();const k=/(\d{4})/.exec(l);if(k)meta.cy=k[1];return}
+    if(/^(b\.?\s?s\.?\s|b\.?\s?a\.?\s|a\.?\s?b\.?\s|bachelor|associate|doctor)/i.test(l)){flushPend();meta.prog=l;return}
+    if(/^electives\s*:?$/i.test(l)){flushPend();if(last){inEl=true;elCnt=0;lastEl=null}return}
+    if(/^(?:subj\.?\s*no\.?\b|co-?$|co-?requisites?$|pre-?requisites?$|requisites?$)/i.test(l)){flushPend();return}
+    if(pend){
+      if(!/^\d{3,}\s*[A-Z]{2,}[\s-]?\d+/i.test(l)){
+        const jr=pend.raw+' '+raw.trim(),jl=pend.t+' '+l;
+        const r=parseRegTab(jr)||((m=REG_RE.exec(jl))&&{id:m[1],code:normCode(m[2]),name:m[3].trim(),units:+m[4],pre:parsePre(m[5]),el:0});
+        if(r){pend=null;addRow(r);return}
+        if(pend.lines<3){pend.raw=jr;pend.t=jl;pend.lines++;return}
+      }
+      flushPend();
+    }
+    if(!inEl&&lastRow&&/^\d{4,}(?:[,\s]+\d{4,})*,?$/.test(l)){
+      parsePre(l).forEach(p=>{if(!lastRow.pre.includes(p))lastRow.pre.push(p)});return;
+    }
+    let r=parseRegTab(raw);
+    if(r){addRow(r);return}
+    if(inEl&&last){
+      r=parseElTab(raw);
+      if(r){addRow(r);return}
+      const rm=REG_RE.exec(l);
+      const exitToReg=rm&&(!!rm[5]||/\b(?:LEC|LAB)$/i.test(rm[3])||/\b\d+$/.test(rm[3])||rm[4].includes('.')||(!hasTabs&&elCnt>0&&!ORD_WORD.test(rm[3])&&!/^\s/.test(raw)&&(+rm[4]>=2||/L$/i.test(rm[2]))));
+      if(exitToReg){addRow({id:rm[1],code:normCode(rm[2]),name:rm[3].trim(),units:+rm[4],pre:parsePre(rm[5]),el:0});return}
+      r=parseElSp(l);
+      if(r){addRow(r);return}
+      if(lastEl&&!/^\d/.test(l)){lastEl.name=(lastEl.name+' '+l).trim();lastEl.units=elUnits(lastEl.code,lastEl.name);return}
+      bad.push({n:n+1,t:l});return;
+    }
+    if(m=REG_RE.exec(l)){addRow({id:m[1],code:normCode(m[2]),name:m[3].trim(),units:+m[4],pre:parsePre(m[5]),el:0});return}
+    if(/^\d{3,}\s+[A-Z]{2,}[\s-]?\d+[A-Z]{0,3}(?:\s|$)/i.test(l)){pend={n:n+1,raw:raw.trim(),t:l,lines:1};return}
+    bad.push({n:n+1,t:l});
+  });
+  flushPend();
+  return{rows,bad,tt,meta};
+}
 function parseSch(t){const k=t.split(/\t|\r?\n/).map(x=>x.trim()).filter(Boolean),out=[];
   k.forEach((x,i)=>{const m=/^([A-Z0-9]+)\s*:\s*(.+?)\s*\((\d+)\)$/i.exec(x);if(!m)return;
     const s=/^([A-Za-z]+)\s+(\d{1,2}:\d{2}\s*(?:[AP]M)?)\s*[-–]\s*(\d{1,2}:\d{2}\s*(?:[AP]M)?)\s*(.*)$/i.exec(k[i+1]||'');
@@ -57,7 +140,7 @@ function prune(){Object.keys(S.pick).forEach(k=>{const c=C(k);if(!c||!fams(c).so
 
 /* ---------- prerequisite engine ---------- */
 const C=id=>S.cur.find(s=>s.id===id),lbl=id=>C(id)?C(id).code:'#'+id,inSch=id=>S.sched.some(x=>x.id===id);
-const fk=c=>c.code.replace(/(\d)L$/,'$1'),opts=sl=>S.cur.filter(x=>x.el&&x.slot===sl.id),hasOpts=c=>!c.el&&S.cur.some(x=>x.el&&x.slot===c.id);
+const fk=c=>c.code.replace(/(\d[A-Z]?)L$/,'$1'),opts=sl=>S.cur.filter(x=>x.el&&x.slot===sl.id),hasOpts=c=>!c.el&&S.cur.some(x=>x.el&&x.slot===c.id);
 const fams=sl=>{const m=new Map();opts(sl).forEach(x=>{const k=fk(x);if(!m.has(k))m.set(k,[]);m.get(k).push(x)});return[...m]};
 const pickOf=sl=>(sl&&S.pick[sl.id])||'',derived=sl=>{const k=pickOf(sl);return k?opts(sl).filter(x=>fk(x)===k):[]},kids=derived;
 function st(id){const own=S.status[id];if(own=='done')return'done';const c=C(id);if(c&&hasOpts(c)){const o=derived(c);if(o.length){if(o.every(x=>S.status[x.id]=='done'))return'done';if(o.some(x=>S.status[x.id]=='enr'))return'enr'}}return own||''}
@@ -78,7 +161,7 @@ const chip=id=>`<span class="chip ${st(id)}" title="${esc(cap(C(id)?.name)||'Not
 const nd=(id,t)=>`<div class="nd ${t?'tg':st(id)}"><b>${esc(lbl(id))}</b><span>${esc(cap(C(id)?.name||'Not in curriculum').slice(0,36))}</span></div>`;
 
 /* ---------- timetable ---------- */
-const fam=c=>String(c).replace(/L$/,''),isLab=c=>/\dL$/.test(c);
+const fam=c=>String(c).replace(/L$/,''),isLab=c=>/\d[A-Z]?L$/.test(c);
 function col(code){const f=fam(code);if(!FM.has(f))FM.set(f,FAM[FM.size%FAM.length]);return FM.get(f)}
 const valid=a=>a.filter(x=>x.days&&x.days.length&&!isNaN(x.start)&&!isNaN(x.end)&&x.end>x.start);
 function conflicts(it){it.forEach(x=>x.cf=0);const o=[];for(let i=0;i<it.length;i++)for(let j=i+1;j<it.length;j++){const a=it[i],b=it[j],d=a.days.filter(x=>b.days.includes(x));if(d.length&&a.start<b.end&&b.start<a.end){o.push(`${a.code} and ${b.code} overlap on ${d.map(x=>DN[DAYS.indexOf(x)]).join(', ')}, ${fmt(Math.max(a.start,b.start))} to ${fmt(Math.min(a.end,b.end))}.`);a.cf=b.cf=1}}return o}
@@ -199,7 +282,7 @@ function row(c,kid){const z=state(c.id),v=st(c.id),pp=c.pre.filter(p=>!C(p)||!hi
   <div><p class="cl"><b>${esc(c.code)}</b> <span class="cn">${esc(cap(c.name))}</span> <span class="mut">${c.units} u</span>${v=='enr'?' <span class="tag enr">Enrolled</span>':''}${!v&&z=='locked'?` <span class="tag locked" title="Needs ${esc(u)} first">${LOCK}Locked</span>`:''}${c.el?' <span class="tag el">Elective</span>':''}</p>${pp.length?`<p class="cp"><span class="mut">Needs</span> ${pp.map(chip).join('')}</p>`:''}${hasOpts(c)&&!kid?picker(c):''}</div>
   <button class="btn ghost sm" onclick="checkFrom('${c.id}')" aria-label="Show prerequisite path for ${esc(c.code)}">Path</button></article>`}
 function picker(c){const f=fams(c),cur=pickOf(c);if(!f.length)return'';
-  const lab=([k,xs])=>{const nm=cap(xs[0].name.replace(/\s+(LEC|LAB)$/i,'')),kinds=[xs.some(x=>!isLab(x.code))&&'lecture',xs.some(x=>isLab(x.code))&&'lab'].filter(Boolean).join(' + ');return`${k} · ${nm} (${kinds})`};
+  const lab=([k,xs])=>{const nm=cap(xs[0].name.replace(/\s+(LEC|LAB)$/i,'')),showK=xs.length>1||xs.some(x=>isLab(x.code)||/\b(LEC|LAB)$/i.test(x.name)),kinds=[xs.some(x=>!isLab(x.code))&&'lecture',xs.some(x=>isLab(x.code))&&'lab'].filter(Boolean).join(' + ');return`${k} · ${nm}${showK&&kinds?` (${kinds})`:''}`};
   const pf=cur.replace(/\d.*$/,''),more=cur&&S.cur.some(s=>s.id!==c.id&&hasOpts(s)&&!pickOf(s)&&fams(s).filter(([k])=>k.replace(/\d.*$/,'')==pf).length==1);
   return`<div class="pick"><label for="pk${c.id}">${cur?'Your choice':'Choose your option'}</label><select id="pk${c.id}" onchange="pickOpt('${c.id}',this.value)"><option value="">${cur?'Not chosen':'Choose one'}</option>${f.map(x=>`<option value="${esc(x[0])}" ${x[0]==cur?'selected':''}>${esc(lab(x))}</option>`).join('')}</select>${more?`<button class="btn ghost sm" onclick="pickSame('${c.id}')">Use ${esc(pf)} for the other slots too</button>`:''}</div>`}
 function pickOpt(id,k){const c=C(id);if(!c)return;snap();if(k)S.pick[id]=k;else delete S.pick[id];if(S.status[id]=='done')derived(c).forEach(x=>S.status[x.id]='done');save();render();toast(k?`Chose ${k} for ${c.code}.`:`Cleared the choice for ${c.code}.`,1)}
@@ -234,8 +317,10 @@ function imp(k){opener=document.activeElement;const t=IM[k];
 function matchCodes(v){const ids=new Set(),miss=[];v.toUpperCase().split(/[\s,;]+/).filter(Boolean).forEach(x=>{const f=S.cur.filter(c=>c.id===x||c.code===x);f.length?f.forEach(c=>ids.add(c.id)):miss.push(x)});return{ids,miss}}
 function pv(k){const v=$('#ta').value,o=$('#pvw'),go=$('#go');if(!v.trim()){o.innerHTML=`<p class="hint">${IM[k][4]}</p>`;go.disabled=true;return}
   if(k=='cur'){const r=parseCur(v),n=r.rows.length;go.disabled=!n;if(!n){o.innerHTML=`<p class="bad">No subjects found. Rows need a subject number, code, description and units, under a heading like "First Year, 1st Semester".</p>${r.bad[0]?`<p class="hint">Line ${r.bad[0].n} wasn't recognized: ${esc(r.bad[0].t.slice(0,70))}</p>`:''}`;return}
-    const ts=new Set(r.rows.map(c=>c.yr+'-'+c.sem)),u=[...ts].reduce((a,k)=>a+(r.tt[k]??r.rows.filter(c=>!c.el&&c.yr+'-'+c.sem==k).reduce((x,c)=>x+c.units,0)),0),keep=r.rows.filter(c=>S.status[c.id]).length,ne=r.rows.filter(c=>c.el).length;
-    o.innerHTML=`<p class="ok">Found ${plural(n-ne,'subject')} in ${plural(ts.size,'term')}, ${u} units${ne?`, plus ${plural(ne,'elective option')}`:''}.</p>${r.bad.length?`<p class="hint">Skipped ${plural(r.bad.length,'line')} that didn't look like subjects: ${r.bad.slice(0,3).map(b=>`line ${b.n} "${esc(b.t.slice(0,40))}"`).join(', ')}${r.bad.length>3?', …':''}</p>`:''}<p class="hint">This replaces your current curriculum.${keep?` Your marks on ${plural(keep,'matching subject')} are kept.`:''}</p>`}
+    const ts=[...new Set(r.rows.map(c=>c.yr+'-'+c.sem))].sort((a,b)=>{const[x,y]=a.split('-').map(Number),[p,q]=b.split('-').map(Number);return x-p||y-q});
+    const ti=ts.map(tk=>{const sub=r.rows.filter(c=>!c.el&&c.yr+'-'+c.sem==tk),el=r.rows.filter(c=>c.el&&c.yr+'-'+c.sem==tk),calc=sub.reduce((x,c)=>x+c.units,0),tot=r.tt[tk];return{k:tk,sub:sub.length,el:el.length,calc,tot,diff:tot!=null&&Math.abs(tot-calc)>0.01}});
+    const u=ti.reduce((a,x)=>a+(x.tot??x.calc),0),keep=r.rows.filter(c=>S.status[c.id]).length,ne=r.rows.filter(c=>c.el).length,diffs=ti.filter(x=>x.diff);
+    o.innerHTML=`<p class="ok">Found ${plural(n-ne,'subject')} in ${plural(ts.length,'term')}, ${u} units${ne?`, plus ${plural(ne,'elective option')}`:''}.</p><ul class="pvl cur-pvl">${ti.map(x=>`<li><b>${esc(tname(x.k))}</b><span>${plural(x.sub,'subject')}${x.el?`, ${plural(x.el,'elective')}`:''}</span><span class="${x.diff?'bad':'mut'}" style="margin:0">${x.calc} u${x.diff?` (portal: ${x.tot} u)`:''}</span></li>`).join('')}</ul>${diffs.length?`<p class="bad">Unit total differs from "Total Units" in ${diffs.map(x=>esc(tname(x.k))).join(', ')}. Check if a row was cut off when copying.</p>`:''}${r.bad.length?`<p class="hint">Skipped ${plural(r.bad.length,'line')} that didn't look like subjects: ${r.bad.slice(0,3).map(b=>`line ${b.n} "${esc(b.t.slice(0,40))}"`).join(', ')}${r.bad.length>3?', …':''}</p>`:''}<p class="hint">This replaces your current curriculum.${keep?` Your marks on ${plural(keep,'matching subject')} are kept.`:''}</p>`}
   if(k=='sch'){const r=parseSch(v);go.disabled=!r.length;if(!r.length){o.innerHTML='<p class="bad">No classes found. Each class needs a line like: IT218 : MULTIMEDIA TECHNOLOGY LEC (290021)</p>';return}
     const nt=r.filter(x=>!valid([x]).length).length;
     o.innerHTML=`<p class="ok">Found ${plural(r.length,'class').replace('classs','classes')}, ${r.reduce((a,x)=>a+x.units,0)} units.</p><ul class="pvl">${r.map(x=>`<li><b>${esc(x.code)}</b><span>${valid([x]).length?`${x.days.map(d=>DL[DAYS.indexOf(d)]).join('')} ${fmt(x.start)}–${fmt(x.end)}`:'<span class="bad" style="margin:0">No day or time found</span>'}</span><span class="mut">${esc(x.room)}</span></li>`).join('')}</ul>${nt?`<p class="hint">${plural(nt,'class').replace('classs','classes')} without a time won't appear on the timetable.</p>`:''}<p class="hint">This replaces your current schedule and marks these subjects Enrolled.</p>`}
