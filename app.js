@@ -40,7 +40,7 @@ function parseCur(t){
   const normCode=c=>c.toUpperCase().replace(/[\s-]/g,'');
   const elUnits=(c,nm)=>/(?:\d[A-Z]?L$|\bLAB$)/i.test(c+' '+nm)?1:/\bLEC$/i.test(nm)?2:(lastRow&&lastRow.units?lastRow.units:3);
   const parsePre=s=>(s||'').match(/\d{4,}/g)||[];
-  const REG_RE=/^(\d{3,})\s+([A-Z]{2,}[\s-]?\d+[A-Z]{0,3})\s+(.+?)\s+(\d{1,2}(?:\.\d{1,2})?)(?:\s+(\d{4,}(?:[,\s]+\d{4,})*,?))?$/i;
+  const REG_RE=/^(\d{3,})\s*([A-Z]{2,}[\s-]?\d+[A-Z]{0,3})\s+(.+?)\s+(\d{1,2}(?:\.\d{1,2})?)(?:\s+(\d{4,}(?:[,\s]+\d{4,})*,?))?$/i;
   const parseRegTab=raw=>{
     if(!raw.includes('\t'))return null;
     const rawC=raw.split('\t').map(x=>x.trim()),idx=[];
@@ -112,7 +112,7 @@ function parseCur(t){
       bad.push({n:n+1,t:l});return;
     }
     if(m=REG_RE.exec(l)){addRow({id:m[1],code:normCode(m[2]),name:m[3].trim(),units:+m[4],pre:parsePre(m[5]),el:0});return}
-    if(/^\d{3,}\s+[A-Z]{2,}[\s-]?\d+[A-Z]{0,3}(?:\s|$)/i.test(l)){pend={n:n+1,raw:raw.trim(),t:l,lines:1};return}
+    if(/^\d{3,}\s*[A-Z]{2,}[\s-]?\d+[A-Z]{0,3}(?:\s|$)/i.test(l)){pend={n:n+1,raw:raw.trim(),t:l,lines:1};return}
     bad.push({n:n+1,t:l});
   });
   flushPend();
@@ -128,10 +128,21 @@ function snap30(h){return Math.min(21,Math.max(7,Math.round(h*2)/2))}
 function blank(){return{cur:[],tt:{},meta:{},status:{},sched:[],plans:{A:[],B:[],C:[]},plan:'A',theme:null,pick:{},maxU:24,hideSetup:false}}
 function seed(){const{rows,tt}=parseCur(SAMPLE_CUR),sched=parseSch(SAMPLE_SCH),status={};sched.forEach(x=>{if(rows.some(c=>c.id==x.id))status[x.id]='enr'});return{...blank(),cur:rows,tt,meta:{prog:'B.S. INFORMATION TECHNOLOGY',cy:'2026'},status,sched}}
 function norm(o){if(!o||!Array.isArray(o.cur))throw new Error('bad');let last='';
-  o.cur.forEach(c=>{if(!Array.isArray(c.pre))c.pre=[];if(!c.el)last=c.id;else if(c.slot==null)c.slot=last});
+  const fixRe=/^(\d{3,})\s+([A-Z]{2,}\d+[A-Z]{0,3})\s+(.+?)\s+(\d{1,2}(?:\.\d{1,2})?)\s+(\d{4,}(?:[,\s]+\d{4,})*,?)$/i;
+  o.cur.forEach(c=>{
+    if(!Array.isArray(c.pre))c.pre=[];
+    if(c.el&&c.name){
+      const cl=String(c.name).replace(/(?:First|Second|Third|Fourth|Fifth|Sixth|1st|2nd|3rd|4th|5th|6th)[ \t]+Year.*$/i,'').replace(/Total[ \t]+Units.*$/i,'').trim();
+      const fm=/^[A-Z]{1,2}\s+/.test(cl)&&fixRe.exec(`${c.id} ${c.code}${cl}`)||fixRe.exec(`${c.id} ${c.code} ${cl}`);
+      if(fm){c.code=fm[2].toUpperCase();c.name=fm[3].trim();c.units=+fm[4];c.pre=fm[5].match(/\d{4,}/g)||[];c.el=0;delete c.slot}
+    }
+    if(!c.el)last=c.id;else if(c.slot==null)c.slot=last;
+  });
   o.tt=o.tt||{};o.meta=o.meta||{};o.status=o.status||{};o.sched=Array.isArray(o.sched)?o.sched.map(x=>({...x,start:x.start==null?NaN:+x.start,end:x.end==null?NaN:+x.end,days:Array.isArray(x.days)?x.days:[]})):[];
   o.plans=o.plans||{};['A','B','C'].forEach(k=>{o.plans[k]=(Array.isArray(o.plans[k])?o.plans[k]:[]).filter(p=>p&&p.id).map(p=>{if(Array.isArray(p.days))return{id:p.id,days:p.days,s:p.s??null,e:p.e??null};const[s,e]=parseTime(p.t||'');return{id:p.id,days:parseDays(p.d||''),s:isNaN(s)?null:snap30(s),e:isNaN(e)?null:snap30(e)}})});
-  if(!['A','B','C'].includes(o.plan))o.plan='A';if(!o.pick||typeof o.pick!='object')o.pick={};if(o.track&&!Object.keys(o.pick).length){const P={1:'ITCED',2:'ITGD',3:'ITNDS'}[o.track];o.cur.filter(s=>!s.el&&o.cur.some(x=>x.el&&x.slot===s.id)).forEach(s=>{const k=[...new Set(o.cur.filter(x=>x.el&&x.slot===s.id&&P&&x.code.startsWith(P)).map(x=>x.code.replace(/(\d)L$/,'$1')))];if(k.length==1)o.pick[s.id]=k[0]})}delete o.track;o.maxU=Math.min(40,Math.max(6,Math.round(+o.maxU)||24));o.hideSetup=!!o.hideSetup;if(!['dark','light'].includes(o.theme))o.theme=null;return o}
+  if(!['A','B','C'].includes(o.plan))o.plan='A';if(!o.pick||typeof o.pick!='object')o.pick={};if(o.track&&!Object.keys(o.pick).length){const P={1:'ITCED',2:'ITGD',3:'ITNDS'}[o.track];o.cur.filter(s=>!s.el&&o.cur.some(x=>x.el&&x.slot===s.id)).forEach(s=>{const k=[...new Set(o.cur.filter(x=>x.el&&x.slot===s.id&&P&&x.code.startsWith(P)).map(x=>x.code.replace(/(\d[A-Z]?)L$/,'$1')))];if(k.length==1)o.pick[s.id]=k[0]})}delete o.track;
+  Object.keys(o.pick).forEach(k=>{if(!o.cur.some(x=>x.el&&x.slot===k&&x.code.replace(/(\d[A-Z]?)L$/,'$1')===o.pick[k]))delete o.pick[k]});
+  o.maxU=Math.min(40,Math.max(6,Math.round(+o.maxU)||24));o.hideSetup=!!o.hideSetup;if(!['dark','light'].includes(o.theme))o.theme=null;return o}
 function load(){try{const j=localStorage.getItem(KEY);if(j)return norm(JSON.parse(j))}catch(e){}return blank()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function snap(){undoSnap=JSON.stringify(S)}
